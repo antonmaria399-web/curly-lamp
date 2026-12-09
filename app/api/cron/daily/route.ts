@@ -20,9 +20,11 @@ const D = 24 * H;
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return json({ error: "unauthorized" }, 401);
-  if (!emailOn()) return json({ ok: true, skipped: "no RESEND_API_KEY" });
-
   const db = supabaseAdmin();
+  // Keep-alive: one tiny read a day so the free Supabase project is never paused for inactivity (it was on Dec 9).
+  await db.from("profiles").select("id", { head: true, count: "exact" }).limit(1);
+  if (!emailOn()) return json({ ok: true, skipped: "no RESEND_API_KEY", alive: true });
+
   const now = Date.now();
   const sent: Record<string, number> = { waiting1: 0, waiting24: 0, winback: 0, recap: 0 };
   const { plans } = await getPlans();
