@@ -1,4 +1,6 @@
 "use client";
+import { useAnswers } from "./quiz";
+import { GOALS } from "@/lib/answers";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BadgeCheck, Check, ChevronDown, CreditCard, FileSearch, Loader2, Lock, PiggyBank, ShieldCheck, Sparkles, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -282,6 +284,7 @@ export function Paywall({
   const selected = plans.find((p) => p.id === sel) ?? plans.find((p) => p.featured) ?? plans[0];
   const hasYearly = plans.some((p) => p.yearly);
   const scroller = useRef<HTMLDivElement>(null);
+  const answers = useAnswers();
 
   useEffect(() => {
     const el = mainBtn.current;
@@ -321,6 +324,7 @@ export function Paywall({
             <FileSearch className="h-6 w-6" />
           </span>
           <h2 className="mt-4 text-[28px] font-semibold leading-tight tracking-[-0.03em]">Your leak report is ready.</h2>
+          {answers.goal && <p className="label-mono mx-auto mt-3 text-muted">[ For your goal: {GOALS[answers.goal].short} ]</p>}
           {personal && <p className="mx-auto mt-2 max-w-sm text-[15px] text-muted">{personal}</p>}
         </div>
 

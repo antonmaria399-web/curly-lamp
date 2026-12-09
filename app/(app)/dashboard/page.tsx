@@ -7,6 +7,7 @@ import { AppScanner, AutoUnlock, GoalCard, ReportList } from "@/components/app/b
 import { InviteCard, WhatsNew } from "@/components/app/growth";
 import { LeakMeter } from "@/components/funnel/report";
 import { usd } from "@/lib/cn";
+import { profileAnswers } from "@/lib/answers";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -23,7 +24,7 @@ export default async function Dashboard() {
         <h1 className="text-[30px] font-semibold tracking-[-0.03em]">{latest ? "Your leak report" : "Find your leaks"}</h1>
         <p className="mt-1 text-muted">{latest ? "It's saved. Unlock it to see every leak and the total." : "Drop your last statement PDF. It takes about 5 seconds."}</p>
         <div className="mt-6">
-          <AppScanner initial={latest} />
+          <AppScanner initial={latest} me={profileAnswers(profile)} />
         </div>
       </div>
     );

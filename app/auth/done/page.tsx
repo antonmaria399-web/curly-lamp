@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { Loader2 } from "lucide-react";
+import { pushAnswers } from "@/lib/answers";
 
 /** After Google: attach the device's try to the account, then land exactly where they were (open the paywall if they were unlocking). */
 export default function AuthDone() {
@@ -10,6 +11,7 @@ export default function AuthDone() {
     if (!next.startsWith("/") || next.startsWith("//")) next = "/dashboard";
     fetch("/api/claim", { method: "POST" })
       .catch(() => null)
+      .then(() => pushAnswers())
       .finally(() => {
         if (next === "/" || next.startsWith("/?")) next = "/dashboard?unlock=1";
         location.replace(next);

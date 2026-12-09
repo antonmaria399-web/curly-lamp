@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { getViewer, periodStart, scansUsed } from "@/lib/viewer";
-import { myReports } from "@/lib/data";
+import { myProfile, myReports } from "@/lib/data";
+import { profileAnswers } from "@/lib/answers";
 import { AppScanner, ReportList, UpgradeLink } from "@/components/app/bits";
 
 export const metadata: Metadata = { title: "Upload" };
 
 export default async function UploadPage() {
   const viewer = await getViewer();
-  const reports = await myReports(viewer);
+  const [reports, profile] = await Promise.all([myReports(viewer), myProfile()]);
   const used = viewer.plan.paid ? await scansUsed(viewer.user!.id, periodStart(viewer.plan.until)) : null;
   return (
     <div className="space-y-10">
@@ -31,7 +32,7 @@ export default async function UploadPage() {
           )}
         </p>
         <div className="mt-6">
-          <AppScanner compact />
+          <AppScanner compact me={profileAnswers(profile)} />
         </div>
       </div>
       <section>

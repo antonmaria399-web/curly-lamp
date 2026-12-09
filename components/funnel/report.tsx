@@ -1,10 +1,43 @@
 "use client";
 import { motion, useReducedMotion } from "framer-motion";
-import { AlertTriangle, ArrowDownRight, Check, Lock, RefreshCcw, Repeat, Scissors, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, Check, Lock, RefreshCcw, Repeat, Scissors, Target, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { cn, usd } from "@/lib/cn";
 import type { Leak, LockedResult, ReportResult } from "@/lib/types";
 import { CountUp } from "@/components/ui/reveal";
+import { GOALS, USES, goalLine, listNames, pathToTarget, type Answers, type UseKey } from "@/lib/answers";
+
+/** "For your goal": the answer to "What's the money for?" quoted back on the report. */
+export function GoalBanner({ answers, children }: { answers?: Answers; children: React.ReactNode }) {
+  if (!answers?.goal) return null;
+  return (
+    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex gap-3 rounded-2xl border border-lime/40 bg-lime/10 p-4">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-lime text-ink">
+        <Target className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 text-sm">
+        <div className="label-mono text-muted">[ For your goal · {GOALS[answers.goal].short} ]</div>
+        <div className="mt-1 space-y-1 leading-snug">{children}</div>
+      </div>
+    </motion.div>
+  );
+}
+
+/** The answer to "Do you still use it?" turned into a verdict on that leak. */
+export function VerdictChip({ use }: { use?: UseKey }) {
+  if (!use) return null;
+  const v = USES[use];
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium",
+        v.tone === "gain" ? "bg-gain/15 text-gain" : v.tone === "loss" ? "bg-loss/15 text-loss" : "bg-surface-2 text-fg",
+      )}
+    >
+      {v.verdict}
+    </span>
+  );
+}
 
 const cadenceLabel = (c: Leak["cadence"]) => ({ weekly: "weekly", monthly: "monthly", quarterly: "every 3 mo", yearly: "yearly" })[c];
 
@@ -15,7 +48,9 @@ export function LedgerRow({
   onAction,
   compact,
   index = 0,
+  use,
 }: {
+  use?: UseKey;
   leak: Leak;
   status?: "keep" | "cancelled" | null;
   onAction?: (s: "keep" | "cancelled" | "clear") => void;
@@ -46,6 +81,7 @@ export function LedgerRow({
         <span className="num shrink-0 text-xs text-muted">/mo</span>
       </button>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-4 text-xs text-muted">
+        <VerdictChip use={use} />
         <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5">
           {leak.kind === "fee" ? <AlertTriangle className="h-3 w-3" /> : <Repeat className="h-3 w-3" />}
           {leak.kind === "fee" ? "bank fee" : cadenceLabel(leak.cadence)}
@@ -125,7 +161,9 @@ export function LockedReport({
   fileName,
   onUnlock,
   unlockLabel = "See my full leak report",
+  answers,
 }: {
+  answers?: Answers;
   result: LockedResult;
   fileName: string;
   onUnlock: () => void;
@@ -149,12 +187,25 @@ export function LockedReport({
         </span>
       </button>
 
+      {result.first_leak && (
+        <GoalBanner answers={answers}>
+          <p>{goalLine(answers?.goal ?? "breathing", result.first_leak.monthly * 12, result.first_leak.merchant)}</p>
+          <p className="text-muted">Your full report adds up the other {Math.max(0, result.leaks_count + result.fees_count - 1)}.</p>
+        </GoalBanner>
+      )}
+
       {result.first_leak ? (
         <div>
           <div className="label-mono mb-2 text-muted">[ Leak #1 of {result.leaks_count + result.fees_count} ]</div>
           <ul>
-            <LedgerRow leak={result.first_leak} compact />
+            <LedgerRow leak={result.first_leak} compact use={answers?.uses?.[result.first_leak.key]} />
           </ul>
+          {(answers?.uses?.[result.first_leak.key] === "rarely" || answers?.uses?.[result.first_leak.key] === "forgot") && (
+            <p className="mt-2 rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-muted">
+              <span className="font-medium text-fg">How to stop it: </span>
+              {result.first_leak.cancel_hint}
+            </p>
+          )}
         </div>
       ) : (
         <p className="rounded-2xl border border-line bg-surface p-4 text-sm text-muted">
@@ -188,7 +239,9 @@ export function FullReport({
   actions,
   onAction,
   onLockedFees,
+  answers,
 }: {
+  answers?: Answers;
   result: ReportResult & { fees_locked?: number };
   actions?: Record<string, "keep" | "cancelled">;
   onAction?: (leak: Leak, s: "keep" | "cancelled" | "clear") => void;
@@ -196,6 +249,7 @@ export function FullReport({
 }) {
   const maxCat = result.categories[0]?.amount || 1;
   const saved = result.leaks.concat(result.fees).filter((l) => actions?.[l.key] === "cancelled").reduce((a, l) => a + l.monthly, 0);
+  const target = answers?.target ? pathToTarget(result.leaks.concat(result.fees), answers.target) : null;
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -208,6 +262,24 @@ export function FullReport({
         )}
       </div>
 
+      {result.monthly_leaks > 0 && (
+        <GoalBanner answers={answers}>
+          <p>{goalLine(answers?.goal ?? "breathing", result.yearly_leaks, "Your leaks", "are")}</p>
+          {target &&
+            (target.reached ? (
+              <p className="text-muted">
+                To keep <span className="num text-fg">{usd(answers!.target!, 0)}</span> a month: cancel {listNames(target.pick.map((l) => l.merchant))} (
+                <span className="num">{usd(target.sum)}</span>/mo).
+              </p>
+            ) : (
+              <p className="text-muted">
+                Cancelling every leak frees <span className="num text-fg">{usd(target.sum)}</span>/mo, {Math.round((target.sum / answers!.target!) * 100)}% of your{" "}
+                <span className="num">{usd(answers!.target!, 0)}</span> target.
+              </p>
+            ))}
+        </GoalBanner>
+      )}
+
       <section>
         <div className="mb-3 flex items-baseline justify-between">
           <h3 className="label-mono text-muted">[ Subscriptions & repeat charges · {result.leaks.length} ]</h3>
@@ -218,7 +290,7 @@ export function FullReport({
         ) : (
           <ul className="space-y-2">
             {result.leaks.map((l, i) => (
-              <LedgerRow key={l.key} leak={l} index={i} status={actions?.[l.key] ?? null} onAction={onAction ? (s) => onAction(l, s) : undefined} />
+              <LedgerRow key={l.key} leak={l} index={i} use={answers?.uses?.[l.key]} status={actions?.[l.key] ?? null} onAction={onAction ? (s) => onAction(l, s) : undefined} />
             ))}
           </ul>
         )}

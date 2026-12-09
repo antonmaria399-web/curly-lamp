@@ -25,9 +25,17 @@ test("landing → sample scan → locked → sign-up → paywall → checkout sh
 
   await page.getByRole("button", { name: "Try a sample statement" }).click();
   await expect(page.getByText("Scanning your statement…")).toBeVisible();
-  await expect(page.getByRole("button", { name: "See my full leak report" }).last()).toBeVisible({ timeout: 60_000 });
+  // "To make it yours": 2 one-tap questions right after the first try; each answer changes the report.
+  await expect(page.getByRole("heading", { name: "What would you do with the money you keep?" })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Paying off a credit card" }).click();
+  await expect(page.getByRole("heading", { name: /^Do you still use / })).toBeVisible({ timeout: 5_000 });
+  await page.getByRole("button", { name: "I forgot I had it" }).click();
+  await expect(page.getByRole("button", { name: "See my full leak report" }).last()).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("Smartsafe Self Storage").first()).toBeVisible();
   await expect(page.getByText("Locked")).toBeVisible();
+  await expect(page.getByText(/For your goal · paying off a card/)).toBeVisible();
+  await expect(page.getByText(/a year toward paying off your card/)).toBeVisible();
+  await expect(page.getByText("Cancel candidate: you forgot it")).toBeVisible();
 
   await page.getByRole("button", { name: "See my full leak report" }).last().click();
   const signup = page.getByRole("dialog", { name: "Save your leak report" });
@@ -39,6 +47,7 @@ test("landing → sample scan → locked → sign-up → paywall → checkout sh
 
   const paywall = page.getByRole("dialog", { name: "Choose your plan" });
   await expect(paywall.getByText("Your leak report is ready.")).toBeVisible();
+  await expect(paywall.getByText(/For your goal: paying off a card/)).toBeVisible();
   await expect(paywall.getByText("Choose your plan.")).toBeVisible();
   await expect(paywall.getByText("Most popular").first()).toBeVisible();
   await expect(paywall.getByText("/ day").first()).toBeVisible();
@@ -99,6 +108,7 @@ test("invite link → friend signs up → both rewarded · creators form · admi
   await friend.goto(`/i/${inv.code}`);
   await expect(friend.getByText(/A friend invited you/)).toBeVisible();
   await friend.getByRole("button", { name: "Try a sample statement" }).click();
+  await friend.getByRole("button", { name: "Skip" }).click({ timeout: 60_000 });
   await expect(friend.getByRole("button", { name: "See my full leak report" }).last()).toBeVisible({ timeout: 60_000 });
   await friend.getByRole("button", { name: "See my full leak report" }).last().click();
   const signup = friend.getByRole("dialog", { name: "Save your leak report" });

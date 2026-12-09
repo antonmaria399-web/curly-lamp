@@ -105,6 +105,16 @@ Full brief: `docs/GROWTH-SPEC.md` (key redacted). Its rules **replace** older ru
 - [x] **LIVE (Nov 18)** at https://budgetoo-nine.vercel.app (commit 5167b50): live e2e green phone + computer (funnel + offer, invite path, creators form, /admin 404), cron registered (15:17 UTC daily), Vercel env `OWNER_EMAIL`, `CREATOR_RATE=1`, `CREATOR_CAP=100`, `CRON_SECRET` set by API; Kwop connect → "Connected to Kwop." Migration `20261118000000_growth.sql` applied to the live project (RLS on all 10 tables).
 - [ ] Owner: Resend key + sender domain (asked) → add `RESEND_API_KEY` + `RESEND_FROM` in Vercel · [ ] owner: record VSL.md voice → `public/vsl.mp4`
 
+## Rule 3b — "To make it yours" (Kwop upgrade, Dec 9)
+Brief re-sent with one new rule (3b, now in `docs/GROWTH-SPEC.md`); everything else was already live. Gap found: `profiles.answers` existed but nothing asked anything → fixed:
+- **Right after the first try** (try first), before the locked report, Kwop-style quiz (`components/funnel/quiz.tsx`: question types itself 18 ms/letter + caret, square ticks, answer line opens like a drawer, thin progress bar, "← Previous question", auto-next 1.3 s, Skip):
+  1. "What would you do with the money you keep?" → An emergency fund / Paying off a credit card / A trip or something big / More room at the end of the month (asked once per person).
+  2. "Do you still use {leak #1}?" → Yes, every week / Sometimes / Hardly ever / I forgot I had it (asked per merchant; skipped for bank fees).
+- **After paying** (first full report in the scanner): "How much do you want to keep each month?" $25 / $50 / $100 / $200 → sets the savings goal (`/api/goal`); each option's line names the leaks that reach it.
+- **What each answer changes**: goal → "[ For your goal · … ]" banner on the locked report (leak #1 × 12 toward the goal) and the full report (all leaks a year); use → verdict chip on that leak ("Keep it: you use it" / "Worth a look" / "Cancel candidate") and, for hardly/forgot, "How to stop it" shown in clear on the locked report; target → "To keep $X a month: cancel A, B and C" in the banner + goal tracker. Paywall quotes the goal: "[ For your goal: paying off a card ]".
+- Storage: `lib/answers.ts` (zod schema, shared) → localStorage `bdg_answers` at once, `/api/answers` merges into `profiles.answers` when signed in, pushed again right after sign-up / Google (`auth-form.tsx`, `auth/done`). Accounts created before `QUIZ_SINCE` (2026-12-09) skip the quiz (existing users skip the new onboarding); their reports still show saved answers if any.
+- e2e covers it (goal + "I forgot I had it" → banner, verdict, paywall quote; friend path uses Skip).
+
 ## Architecture (what lives where)
 - `lib/ai.ts` — the only AI entry point (Gemini `GEMINI_MODEL`, default `gemini-flash-latest`); falls back to the PDF text parser (`lib/pdf.ts` + `lib/engine.ts#parseStatementText`) for text PDFs when no key. Leak detection is deterministic in `lib/engine.ts#analyze` for both.
 - The uploaded file is **never stored**; only `reports.result` (jsonb).

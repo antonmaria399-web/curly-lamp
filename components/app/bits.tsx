@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { cn, usd } from "@/lib/cn";
 import type { ViewReport } from "@/lib/data";
 import type { Leak, ReportResult } from "@/lib/types";
+import type { Answers } from "@/lib/answers";
+import { useAnswers } from "@/components/funnel/quiz";
 
 /** Opens the paywall on arrival when asked (?unlock=1, after Google sign-in from the landing page). */
 export function AutoUnlock() {
@@ -25,9 +27,9 @@ export function AutoUnlock() {
   return null;
 }
 
-export function AppScanner({ initial, compact }: { initial?: ViewReport | null; compact?: boolean }) {
+export function AppScanner({ initial, compact, me }: { initial?: ViewReport | null; compact?: boolean; me?: { answers: Answers; quiz: boolean } }) {
   const router = useRouter();
-  return <Scanner initial={initial ?? null} compact={compact} onScanned={() => router.refresh()} />;
+  return <Scanner initial={initial ?? null} compact={compact} onScanned={() => router.refresh()} answers={me?.answers} quiz={me?.quiz ?? false} />;
 }
 
 export function UnlockButton({ label = "See my full leak report", className }: { label?: string; className?: string }) {
@@ -109,7 +111,8 @@ export function ReportList({ reports }: { reports: { id: string; file_name: stri
 }
 
 /** Full report with leak actions (cancelled / still use it) and the savings tracker. */
-export function InteractiveReport({ report, actions: initial }: { report: ViewReport; actions: Record<string, "keep" | "cancelled"> }) {
+export function InteractiveReport({ report, actions: initial, answers: serverAnswers }: { report: ViewReport; actions: Record<string, "keep" | "cancelled">; answers?: Answers }) {
+  const answers = useAnswers(serverAnswers);
   const [actions, setActions] = useState(initial);
   const { openUpgrade } = useUnlock();
   const router = useRouter();
@@ -127,7 +130,7 @@ export function InteractiveReport({ report, actions: initial }: { report: ViewRe
     if (!r.ok) setActions(prev);
     else router.refresh();
   };
-  return <FullReport result={report.result as ReportResult} actions={actions} onAction={act} onLockedFees={() => openUpgrade(2)} />;
+  return <FullReport result={report.result as ReportResult} actions={actions} onAction={act} onLockedFees={() => openUpgrade(2)} answers={answers} />;
 }
 
 export { ShareButton } from "./growth";

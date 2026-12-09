@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Clapperboard, Lock } from "lucide-react";
 import { getViewer } from "@/lib/viewer";
-import { myActions, view } from "@/lib/data";
+import { myActions, myProfile, view } from "@/lib/data";
+import { profileAnswers } from "@/lib/answers";
 import { supabaseServer } from "@/lib/supabase/server";
 import { AppScanner, InteractiveReport, ShareButton, UpgradeLink } from "@/components/app/bits";
 
@@ -18,6 +19,7 @@ export default async function ReportPage({ params }: PageProps<"/reports/[id]">)
   if (!data) notFound();
   const report = view(viewer, data as never);
   const actions = Object.fromEntries((await myActions()).map((a) => [a.merchant_key, a.status as "keep" | "cancelled"]));
+  const me = profileAnswers(await myProfile());
   const locked = "locked" in report.result;
   const r = report.result;
 
@@ -50,7 +52,7 @@ export default async function ReportPage({ params }: PageProps<"/reports/[id]">)
           </div>
         )}
       </div>
-      <div className="mt-8">{locked ? <AppScanner initial={report} /> : <InteractiveReport report={report} actions={actions} />}</div>
+      <div className="mt-8">{locked ? <AppScanner initial={report} me={me} /> : <InteractiveReport report={report} actions={actions} answers={me.answers} />}</div>
     </div>
   );
 }

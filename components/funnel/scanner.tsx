@@ -3,12 +3,15 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Camera, Check, FileText, Lock, Sparkles, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { cn } from "@/lib/cn";
+import { cn, usd } from "@/lib/cn";
 import type { LockedResult, ReportResult } from "@/lib/types";
 import { FullReport, LockedReport, ScanErrorBox } from "./report";
 import { useUnlock } from "./unlock";
 import { MainButton } from "@/components/ui/button";
 import { InviteCard } from "@/components/app/growth";
+import { Quiz, useAnswers, type QuizQuestion } from "./quiz";
+import { GOALS, TARGETS, USES, listNames, pathToTarget, saveAnswers, type Answers, type GoalKey, type UseKey } from "@/lib/answers";
+import { useRouter } from "next/navigation";
 
 type Done = { id: string; file_name: string; result: LockedResult | (ReportResult & { fees_locked?: number }) };
 
@@ -128,7 +131,13 @@ export function Scanner({
   onScanned,
   compact,
   sticky = true,
+  answers: serverAnswers,
+  quiz = true,
 }: {
+  /** The account's saved answers (profiles.answers). */
+  answers?: Answers | null;
+  /** false for accounts made before the quiz existed: existing users skip the new onboarding. */
+  quiz?: boolean;
   dark?: boolean;
   initial?: Done | null;
   onScanned?: (d: Done) => void;
@@ -136,7 +145,7 @@ export function Scanner({
   sticky?: boolean;
 }) {
   const { unlock, authed, paid, minPerDay, openUpgrade } = useUnlock();
-  const [stage, setStage] = useState<"idle" | "scanning" | "ready" | "done" | "error">(initial ? "done" : "idle");
+  const [stage, setStage] = useState<"idle" | "scanning" | "ready" | "quiz" | "done" | "error">(initial ? "done" : "idle");
   const [done, setDone] = useState<Done | null>(initial ?? null);
   const [error, setError] = useState<{ msg: string; code?: string } | null>(null);
   const [progress, setProgress] = useState(0);
@@ -147,6 +156,18 @@ export function Scanner({
   const input = useRef<HTMLInputElement>(null);
   const lastInput = useRef<{ file?: File; sample?: boolean } | null>(null);
   const reduce = useReducedMotion();
+  const answers = useAnswers(serverAnswers);
+  const answersRef = useRef(answers);
+  useEffect(() => {
+    answersRef.current = answers;
+  }, [answers]);
+  const [questions, setQuestions] = useState<QuizQuestion[]>([]);
+  const router = useRouter();
+  const [targetOpen, setTargetOpen] = useState(false);
+  const wantsTarget = quiz && paid && stage === "done" && !!done && !isLockedResult(done.result) && answers.target === undefined;
+  useEffect(() => {
+    if (wantsTarget) setTargetOpen(true);
+  }, [wantsTarget]);
 
   // A returning visitor lands on their result (kept in this browser).
   useEffect(() => {
@@ -245,10 +266,15 @@ export function Scanner({
       } catch {}
       await new Promise((r) => setTimeout(r, reduce ? 200 : 1100));
       setDone(j);
-      setStage("done");
+      // "To make it yours": 1 or 2 one-tap questions right after the first try (rule 3b).
+      const qs = quiz ? firstQuestions(j.result, answersRef.current) : [];
+      if (qs.length) {
+        setQuestions(qs);
+        setStage("quiz");
+      } else setStage("done");
       onScanned?.(j);
     },
-    [onScanned, reduce],
+    [onScanned, reduce, quiz],
   );
 
   const onFile = (f: File | undefined | null) => {
@@ -340,6 +366,22 @@ export function Scanner({
           </motion.div>
         )}
 
+        {stage === "quiz" && (
+          <motion.div key="quiz" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+            <Quiz
+              dark={dark}
+              label="To make it yours"
+              questions={questions}
+              onAnswer={(id, v) => {
+                if (id === "goal") saveAnswers({ goal: v as GoalKey });
+                else saveAnswers({ uses: { [id.slice(4)]: v as UseKey } });
+              }}
+              onDone={() => setStage("done")}
+              onSkip={() => setStage("done")}
+            />
+          </motion.div>
+        )}
+
         {stage === "error" && error && (
           <motion.div key="err" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             {error.code === "free_limit" || error.code === "quota" ? (
@@ -376,7 +418,7 @@ export function Scanner({
             )}
             {locked ? (
               <>
-                <LockedReport result={done.result as LockedResult} fileName={done.file_name} onUnlock={unlock} />
+                <LockedReport result={done.result as LockedResult} fileName={done.file_name} onUnlock={unlock} answers={answers} />
                 <div className="mt-6 flex flex-col items-center gap-3">
                   <MainButton label="See my full leak report" onClick={unlock} className="w-full sm:w-auto" />
                   <button onClick={() => (setStage("idle"), setWelcome(false))} className="text-sm text-muted underline-offset-4 hover:underline">
@@ -386,7 +428,24 @@ export function Scanner({
               </>
             ) : (
               <motion.div initial={reduce ? false : { filter: "blur(10px)", opacity: 0.4 }} animate={{ filter: "blur(0px)", opacity: 1 }} transition={{ duration: 0.9 }}>
-                <FullReport result={done.result as ReportResult} onLockedFees={() => openUpgrade(2)} />
+                <FullReport result={done.result as ReportResult} onLockedFees={() => openUpgrade(2)} answers={answers} />
+                {targetOpen && (
+                  <div className="mt-6">
+                    <Quiz
+                      label="One last thing"
+                      questions={[targetQuestion(done.result as ReportResult)]}
+                      onAnswer={(_, v) => {
+                        const n = Number(v);
+                        saveAnswers({ target: n });
+                        fetch("/api/goal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ goal: n }) })
+                          .then(() => router.refresh())
+                          .catch(() => {});
+                      }}
+                      onDone={() => setTargetOpen(false)}
+                      onSkip={() => (saveAnswers({ target: 0 }), setTargetOpen(false))}
+                    />
+                  </div>
+                )}
                 <div className="mt-6 flex flex-wrap justify-center gap-3">
                   <Link href={`/reports/${done.id}`} className="inline-flex h-11 items-center rounded-full bg-fg px-5 text-sm font-semibold text-bg">
                     Open in my account
@@ -413,4 +472,51 @@ export function Scanner({
       )}
     </div>
   );
+}
+
+/** Right after the first try: the goal (once per person) and whether they still use leak #1. */
+function firstQuestions(result: Done["result"], a: Answers): QuizQuestion[] {
+  const qs: QuizQuestion[] = [];
+  if (!a.goal)
+    qs.push({
+      id: "goal",
+      title: "What would you do with the money you keep?",
+      options: (Object.keys(GOALS) as GoalKey[]).map((k) => ({ value: k, label: GOALS[k].label, line: GOALS[k].line })),
+    });
+  const first = isLockedResult(result) ? result.first_leak : (result.leaks[0] ?? result.fees[0] ?? null);
+  if (first && first.kind !== "fee" && !a.uses?.[first.key])
+    qs.push({
+      id: "use:" + first.key,
+      title: `Do you still use ${first.merchant}?`,
+      options: (Object.keys(USES) as UseKey[]).map((k) => ({
+        value: k,
+        label: USES[k].label,
+        line:
+          k === "weekly"
+            ? `Then it stays. We'll still show what it costs: ${usd(first.monthly * 12)} a year.`
+            : k === "sometimes"
+              ? `A cheaper plan or a pause could keep most of ${usd(first.monthly * 12)} a year.`
+              : `That's ${usd(first.monthly * 12)} a year for nothing. Your report shows how to stop it.`,
+      })),
+    });
+  return qs;
+}
+
+/** After paying: the monthly target, with which cancellations reach it. */
+function targetQuestion(r: ReportResult): QuizQuestion {
+  const leaks = r.leaks.concat(r.fees);
+  return {
+    id: "target",
+    title: "How much do you want to keep each month?",
+    options: TARGETS.map((t) => {
+      const p = pathToTarget(leaks, t);
+      return {
+        value: String(t),
+        label: `${usd(t, 0)} a month`,
+        line: p.reached
+          ? `Cancel ${listNames(p.pick.map((l) => l.merchant))} and you're there.`
+          : `Your leaks add up to ${usd(p.sum)}/mo: we'll track every dollar you free up toward it.`,
+      };
+    }),
+  };
 }

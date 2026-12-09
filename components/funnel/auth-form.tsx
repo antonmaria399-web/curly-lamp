@@ -1,4 +1,5 @@
 "use client";
+import { pushAnswers } from "@/lib/answers";
 import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -69,6 +70,7 @@ export function AuthForm({
       return setErr({ field: "form", msg: `Almost there: we sent a link to ${email.trim()}. Open it to save your leak report.` });
     }
     await fetch("/api/claim", { method: "POST" }).catch(() => {});
+    pushAnswers();
     if (onDone) {
       setBusy(null);
       onDone();
